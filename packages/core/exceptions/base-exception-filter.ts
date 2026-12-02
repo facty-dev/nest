@@ -49,6 +49,13 @@ export class BaseExceptionFilter<T = any> implements ExceptionFilter<T> {
     } else {
       applicationRef.end(response);
     }
+
+    // The Express adapter wraps "http-errors" errors (e.g. EACCES from "send")
+    // in an HttpException with the same status. A 5xx one is a server fault,
+    // so its cause is logged like an unknown error
+    if (this.isServerFaultHttpErrorCause(exception)) {
+      BaseExceptionFilter.logger.error(exception.cause);
+    }
   }
 
   public handleUnknownError(
@@ -128,6 +135,18 @@ export class BaseExceptionFilter<T = any> implements ExceptionFilter<T> {
       err.statusCode < 600 &&
       typeof err.message === 'string' &&
       err.message !== ''
+    );
+  }
+
+  private isServerFaultHttpErrorCause(exception: HttpException): boolean {
+    const cause = exception.cause as { expose?: unknown; statusCode?: unknown };
+    const status = exception.getStatus();
+    return (
+      status >= 500 &&
+      cause instanceof Error &&
+      typeof cause.expose === 'boolean' &&
+      cause.statusCode === status &&
+      this.isHttpError(cause)
     );
   }
 }
